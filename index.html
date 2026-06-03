@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClutchShot — NBA Bayesian Buzzer Beater</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ===== TOKENS ===== */
+    :root {
+      --radius-sm: 0.375rem;
+      --radius-md: 0.5rem;
+      --radius-lg: 0.75rem;
+      --radius-xl: 1rem;
+      --radius-full: 9999px;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --t: 180ms var(--ease);
+    }
+    [data-theme="dark"] {
+      --bg:           #0a0c10;
+      --surface:      #12151e;
+      --surface-2:    #181c28;
+      --surface-3:    #1f2335;
+      --border:       #272c3f;
+      --text:         #e4e6f2;
+      --text-muted:   #6b7090;
+      --text-faint:   #383d58;
+      --accent:       #f97316;
+      --accent-h:     #ea6a0a;
+      --accent-glow:  rgba(249,115,22,0.3);
+      --three:        #818cf8;
+      --two:          #22d3ee;
+      --make:         #4ade80;
+      --miss:         #f87171;
+      --floor-a:      #1a1105;
+      --floor-b:      #1e1508;
+      --lane:         #0e1f35;
+      --rim:          #e64020;
+      --net:          rgba(255,255,255,0.45);
+      --board:        #555;
+      --lines:        rgba(255,255,255,0.32);
+      --shadow:       0 16px 64px rgba(0,0,0,0.7);
+    }
+    [data-theme="light"] {
+      --bg:           #f0ede8;
+      --surface:      #ffffff;
+      --surface-2:    #f6f4f0;
+      --surface-3:    #ede9e3;
+      --border:       #dbd7d0;
+      --text:         #1a1c24;
+      --text-muted:   #6b6d7a;
+      --text-faint:   #b0b2bf;
+      --accent:       #ea6a0a;
+      --accent-h:     #d45f08;
+      --accent-glow:  rgba(234,106,10,0.2);
+      --three:        #4f46e5;
+      --two:          #0891b2;
+      --make:         #16a34a;
+      --miss:         #dc2626;
+      --floor-a:      #c8913a;
+      --floor-b:      #b87e2e;
+      --lane:         #1a3a5c;
+      --rim:          #e64020;
+      --net:          rgba(0,0,0,0.35);
+      --board:        #888;
+      --lines:        rgba(0,0,0,0.45);
+      --shadow:       0 16px 64px rgba(0,0,0,0.15);
+    }
+
+    /* ===== RESET ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; width: 100%;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      font-family: 'Barlow', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    button { cursor: pointer; border: none; background: none; font: inherit; color: inherit; }
+
+    /* ===== FULL-SCREEN LAYOUT ===== */
+    .screen {
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      grid-template-rows: 100vh;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* ===== LEFT: COURT PANE ===== */
+    .court-pane {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--floor-a);
+    }
+
+    /* Top bar */
+    .top-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, transparent 100%);
+    }
+    .logo {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.6rem;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: #fff;
+    }
+    .logo span { color: var(--accent); }
+    .logo sub {
+      font-size: 0.55rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.5);
+      vertical-align: middle;
+      margin-left: 6px;
+    }
+
+    .theme-btn {
+      width: 36px; height: 36px;
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.15);
+      display: grid; place-items: center;
+      color: rgba(255,255,255,0.7);
+      transition: background var(--t), color var(--t);
+      flex-shrink: 0;
+    }
+    .theme-btn:hover { background: rgba(255,255,255,0.18); color: #fff; }
+
+    /* Canvas */
+    #court {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Zone selector — bottom of court */
+    .zone-bar {
+      position: absolute;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      z-index: 5;
+    }
+    .zone-btn {
+      padding: 10px 22px;
+      border-radius: var(--radius-full);
+      border: 2px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.45);
+      backdrop-filter: blur(8px);
+      color: rgba(255,255,255,0.75);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      transition: background var(--t), border-color var(--t), color var(--t), transform var(--t);
+    }
+    .zone-btn:hover { background: rgba(0,0,0,0.6); color: #fff; transform: translateY(-2px); }
+    .zone-btn.active-three {
+      border-color: var(--three);
+      background: color-mix(in srgb, var(--three) 20%, rgba(0,0,0,0.5));
+      color: #fff;
+      box-shadow: 0 0 16px color-mix(in srgb, var(--three) 40%, transparent);
+    }
+    .zone-btn.active-two {
+      border-color: var(--two);
+      background: color-mix(in srgb, var(--two) 20%, rgba(0,0,0,0.5));
+      color: #fff;
+      box-shadow: 0 0 16px color-mix(in srgb, var(--two) 40%, transparent);
+    }
+
+    /* Shoot button */
+    .shoot-wrap {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+    }
+    .shoot-btn {
+      padding: 14px 60px;
+      background: var(--accent);
+      color: #fff;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-radius: var(--radius-full);
+      transition: background var(--t), transform var(--t), box-shadow var(--t);
+      white-space: nowrap;
+      border: none;
+    }
+    .shoot-btn:hover:not(:disabled) {
+      background: var(--accent-h);
+      transform: translateY(-3px);
+      box-shadow: 0 10px 32px var(--accent-glow);
+    }
+    .shoot-btn:active:not(:disabled) { transform: translateY(0); }
+    .shoot-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* Prob pill */
+    .prob-pill {
+      position: absolute;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      display: flex;
+      gap: 8px;
+    }
+    .prob-chip {
+      padding: 5px 14px;
+      border-radius: var(--radius-full);
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.1);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: rgba(255,255,255,0.8);
+    }
+    .prob-chip.three { border-color: color-mix(in srgb, var(--three) 50%, transparent); color: var(--three); }
+    .prob-chip.two   { border-color: color-mix(in srgb, var(--two)   50%, transparent); color: var(--two);   }
+
+    /* ===== COUNTDOWN OVERLAY ===== */
+    .cd-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(3px);
+    }
+    .cd-overlay.on { display: flex; }
+    .cd-num {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: clamp(8rem, 22vw, 16rem);
+      font-weight: 900;
+      line-height: 1;
+      color: #fff;
+      text-shadow: 0 0 60px rgba(249,115,22,0.5);
+      animation: cdPop 1s var(--ease) both;
+    }
+    .cd-num.urgent { color: var(--miss); text-shadow: 0 0 60px rgba(248,113,113,0.6); }
+    .cd-label {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.55);
+      margin-top: 8px;
+    }
+    /* Arc countdown ring */
+    .cd-ring-wrap {
+      position: absolute;
+      width: 240px; height: 240px;
+    }
+    .cd-ring-bg { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 5; }
+    .cd-ring-fill {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 5;
+      stroke-linecap: round;
+      stroke-dasharray: 691; /* 2π*110 */
+      stroke-dashoffset: 0;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+      transition: stroke-dashoffset 1s linear, stroke 0.3s;
+    }
+    .cd-ring-fill.urgent { stroke: var(--miss); }
+    .cd-content {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @keyframes cdPop {
+      0%   { transform: scale(1.5); opacity: 0; }
+      20%  { transform: scale(1);   opacity: 1; }
+      80%  { transform: scale(1);   opacity: 1; }
+      100% { transform: scale(0.8); opacity: 0; }
+    }
+
+    /* ===== RESULT OVERLAY ===== */
+    .result-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(0,0,0,0.72);
+      backdrop-filter: blur(5px);
+    }
+    .result-overlay.on { display: flex; }
+    .result-emoji {
+      font-size: clamp(4rem, 12vw, 8rem);
+      animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+      line-height: 1;
+    }
+    .result-big {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: clamp(2.5rem, 7vw, 5rem);
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1) 0.08s both;
+      line-height: 1;
+    }
+    .result-big.make { color: var(--make); }
+    .result-big.miss { color: var(--miss); }
+    .result-sub {
+      font-size: 1rem;
+      color: rgba(255,255,255,0.65);
+      animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1) 0.15s both;
+    }
+    .result-next {
+      margin-top: 12px;
+      padding: 10px 36px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: var(--radius-full);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #fff;
+      transition: background var(--t);
+      animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1) 0.22s both;
+    }
+    .result-next:hover { background: rgba(255,255,255,0.22); }
+
+    @keyframes popIn {
+      0%   { opacity: 0; transform: scale(0.65); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    /* ===== RIGHT: LOG PANEL ===== */
+    .log-panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .log-header {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .log-title {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text);
+    }
+    .log-clear {
+      font-size: 0.72rem;
+      color: var(--text-faint);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .log-clear:hover { color: var(--miss); }
+
+    /* Summary cards */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sum-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+    }
+    .sum-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+    .sum-val {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 800;
+      line-height: 1.1;
+      margin-top: 2px;
+    }
+    .sum-sub {
+      font-size: 0.65rem;
+      color: var(--text-faint);
+      margin-top: 1px;
+    }
+    .sum-card.total .sum-val  { color: var(--accent); }
+    .sum-card.makes .sum-val  { color: var(--make); }
+    .sum-card.three-c .sum-val { color: var(--three); }
+    .sum-card.two-c .sum-val   { color: var(--two); }
+
+    /* Shot log list */
+    .log-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .log-list::-webkit-scrollbar { width: 4px; }
+    .log-list::-webkit-scrollbar-track { background: transparent; }
+    .log-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .log-empty {
+      text-align: center;
+      color: var(--text-faint);
+      font-size: 0.8rem;
+      padding: 24px 0;
+      line-height: 1.6;
+    }
+
+    .log-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: 0.8rem;
+      animation: slideIn 0.25s ease both;
+    }
+    .log-item-num {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 0.7rem;
+      color: var(--text-faint);
+      min-width: 18px;
+      font-weight: 600;
+    }
+    .log-badge {
+      padding: 2px 7px;
+      border-radius: var(--radius-full);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-weight: 700;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+    .log-badge.make { background: color-mix(in srgb, var(--make) 15%, transparent); color: var(--make); }
+    .log-badge.miss { background: color-mix(in srgb, var(--miss) 15%, transparent); color: var(--miss); }
+    .log-zone {
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .log-zone.three { color: var(--three); }
+    .log-zone.two   { color: var(--two); }
+    .log-pts {
+      margin-left: auto;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .log-pts.scored { color: var(--make); }
+
+    /* Bayes footnote */
+    .log-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .log-footer p {
+      font-size: 0.65rem;
+      color: var(--text-faint);
+      line-height: 1.5;
+    }
+    .log-footer code {
+      background: var(--surface-3);
+      border-radius: 3px;
+      padding: 0 3px;
+      color: var(--accent);
+      font-size: 0.6rem;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(12px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    /* ===== MOBILE: stack vertically ===== */
+    @media (max-width: 680px) {
+      .screen {
+        grid-template-columns: 1fr;
+        grid-template-rows: 60vh 1fr;
+        height: auto;
+        overflow: auto;
+      }
+      html, body { overflow: auto; }
+      .court-pane { height: 60vh; }
+      .log-panel { border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="screen">
+
+  <!-- ===== LEFT: COURT ===== -->
+  <div class="court-pane">
+
+    <!-- Top bar -->
+    <div class="top-bar">
+      <div class="logo">CLUTCH<span>SHOT</span><sub>CS109</sub></div>
+      <button class="theme-btn" data-theme-toggle aria-label="Toggle theme">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Probability chips -->
+    <div class="prob-pill">
+      <div class="prob-chip three">3PT · P(make) = 36.0%</div>
+      <div class="prob-chip two">2PT · P(make) = 37.2%</div>
+    </div>
+
+    <!-- Canvas -->
+    <canvas id="court"></canvas>
+
+    <!-- Zone selector -->
+    <div class="zone-bar">
+      <button class="zone-btn active-three" id="btn-three" data-zone="three">3-Point Shot</button>
+      <button class="zone-btn" id="btn-two" data-zone="two">Mid-Range 2</button>
+    </div>
+
+    <!-- Shoot button -->
+    <div class="shoot-wrap">
+      <button class="shoot-btn" id="shoot-btn">🏀 Shoot It!</button>
+    </div>
+
+    <!-- Countdown overlay -->
+    <div class="cd-overlay" id="cd-overlay">
+      <div style="position:relative; width:240px; height:240px;">
+        <svg width="240" height="240" viewBox="0 0 240 240" style="position:absolute;inset:0;">
+          <circle class="cd-ring-bg" cx="120" cy="120" r="110"/>
+          <circle class="cd-ring-fill" id="cd-ring" cx="120" cy="120" r="110"/>
+        </svg>
+        <div class="cd-content">
+          <div class="cd-num" id="cd-num">3</div>
+          <div class="cd-label">seconds</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result overlay -->
+    <div class="result-overlay" id="result-overlay">
+      <div class="result-emoji" id="result-emoji">🏀</div>
+      <div class="result-big" id="result-big">GOOD!</div>
+      <div class="result-sub" id="result-sub">Shot goes in!</div>
+      <button class="result-next" id="result-next">Next Shot · Space</button>
+    </div>
+
+  </div>
+
+  <!-- ===== RIGHT: LOG PANEL ===== -->
+  <div class="log-panel">
+
+    <div class="log-header">
+      <div class="log-title">Shot Log</div>
+      <button class="log-clear" id="clear-btn">Clear</button>
+    </div>
+
+    <!-- Summary -->
+    <div class="summary-grid">
+      <div class="sum-card total">
+        <div class="sum-label">Attempts</div>
+        <div class="sum-val" id="s-attempts">0</div>
+        <div class="sum-sub">total shots</div>
+      </div>
+      <div class="sum-card makes">
+        <div class="sum-label">Makes</div>
+        <div class="sum-val" id="s-makes">0</div>
+        <div class="sum-sub" id="s-pct">—%</div>
+      </div>
+      <div class="sum-card three-c">
+        <div class="sum-label">3PT</div>
+        <div class="sum-val" id="s-three">0/0</div>
+        <div class="sum-sub" id="s-three-pct">—%</div>
+      </div>
+      <div class="sum-card two-c">
+        <div class="sum-label">2PT</div>
+        <div class="sum-val" id="s-two">0/0</div>
+        <div class="sum-sub" id="s-two-pct">—%</div>
+      </div>
+    </div>
+
+    <!-- Shot list -->
+    <div class="log-list" id="log-list">
+      <div class="log-empty">No shots yet.<br>Pick a zone and shoot!</div>
+    </div>
+
+    <!-- Bayes note -->
+    <div class="log-footer">
+      <p>
+        Model: <code>p~Beta(α,β)</code> prior from normal-play rates,
+        updated with 3 seasons of NBA clutch data via conjugacy.
+        Each outcome: <code>Bernoulli(p)</code> sampled from posterior.
+        Posterior means: 3PT 36.0%, 2PT 37.2%.
+      </p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ========================
+// BAYESIAN MODEL
+// ========================
+const MODEL = {
+  three: { alpha: 900, beta: 1600, points: 3, label: '3-Point', short: '3PT' },
+  two:   { alpha: 706, beta: 1194, points: 2, label: 'Mid-Range 2', short: '2PT' },
+};
+
+function sampleBeta(a, b) {
+  function randn() {
+    let u, v;
+    do { u = Math.random(); } while (!u);
+    do { v = Math.random(); } while (!v);
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function sampleGamma(shape) {
+    if (shape < 1) return sampleGamma(1 + shape) * Math.random() ** (1 / shape);
+    const d = shape - 1/3, c = 1 / Math.sqrt(9 * d);
+    while (true) {
+      let x, v;
+      do { x = randn(); v = 1 + c * x; } while (v <= 0);
+      v = v ** 3;
+      const u = Math.random();
+      if (u < 1 - 0.0331 * (x*x)**2) return d * v;
+      if (Math.log(u) < 0.5*x*x + d*(1 - v + Math.log(v))) return d * v;
+    }
+  }
+  const x = sampleGamma(a), y = sampleGamma(b);
+  return x / (x + y);
+}
+
+function shoot(zone) {
+  const m = MODEL[zone];
+  const p = sampleBeta(m.alpha, m.beta);
+  return { made: Math.random() < p, p };
+}
+
+// ========================
+// SESSION STATE
+// ========================
+let state = {
+  attempts: 0, makes: 0,
+  three_att: 0, three_make: 0,
+  two_att: 0,   two_make: 0,
+  history: [],
+};
+let selectedZone = 'three';
+let busy = false;
+
+// ========================
+// CANVAS COURT
+// ========================
+const canvas = document.getElementById('court');
+const ctx = canvas.getContext('2d');
+
+let ballState = { x: 0, y: 0, visible: false };
+
+function theme() { return document.documentElement.getAttribute('data-theme') || 'dark'; }
+
+function getColors() {
+  const dark = theme() === 'dark';
+  return {
+    floorA:  dark ? '#1a1105' : '#c8913a',
+    floorB:  dark ? '#1e1508' : '#b87e2e',
+    lane:    dark ? '#0e1f35' : '#1a3a5c',
+    lines:   dark ? 'rgba(255,255,255,0.32)' : 'rgba(0,0,0,0.45)',
+    three:   dark ? '#818cf8' : '#4f46e5',
+    two:     dark ? '#22d3ee' : '#0891b2',
+    rim:     '#e64020',
+    board:   dark ? '#555' : '#888',
+    net:     dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.35)',
+    ball:    '#f97316',
+    ballL:   '#1a0800',
+  };
+}
+
+function drawCourt() {
+  const W = canvas.width, H = canvas.height;
+  const c = getColors();
+
+  // Floor
+  ctx.fillStyle = c.floorA;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = c.floorB;
+  for (let i = 0; i < W; i += 40) ctx.fillRect(i, 0, 20, H);
+
+  const rimX = W - 80;
+  const rimY = H / 2;
+  const threeR = Math.min(W * 0.55, 280);
+  const midR   = threeR * 0.62;
+
+  // 3PT zone fill
+  ctx.save();
+  ctx.fillStyle = theme() === 'dark' ? 'rgba(129,140,248,0.05)' : 'rgba(79,70,229,0.06)';
+  ctx.beginPath();
+  ctx.arc(rimX, rimY, threeR, Math.PI * 0.42, Math.PI * 1.58);
+  ctx.lineTo(0, rimY + H);
+  ctx.lineTo(0, rimY - H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Mid-range zone fill
+  ctx.save();
+  ctx.fillStyle = theme() === 'dark' ? 'rgba(34,211,238,0.05)' : 'rgba(8,145,178,0.07)';
+  ctx.beginPath();
+  ctx.arc(rimX, rimY, midR, Math.PI * 0.42, Math.PI * 1.58);
+  ctx.lineTo(0, rimY + H * 0.5);
+  ctx.lineTo(0, rimY - H * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Lane / paint
+  const laneW = 110, laneH = 120;
+  const laneX = rimX - laneW, laneY = rimY - laneH / 2;
+  ctx.fillStyle = c.lane;
+  ctx.fillRect(laneX, laneY, laneW, laneH);
+  ctx.strokeStyle = c.lines;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(laneX, laneY, laneW, laneH);
+
+  // Free throw circle
+  ctx.beginPath();
+  ctx.arc(laneX, rimY, 50, 0, Math.PI * 2);
+  ctx.strokeStyle = c.lines;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // 3PT arc
+  ctx.beginPath();
+  ctx.arc(rimX, rimY, threeR, Math.PI * 0.42, Math.PI * 1.58);
+  ctx.strokeStyle = c.three;
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([7, 5]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Mid-range arc
+  ctx.beginPath();
+  ctx.arc(rimX, rimY, midR, Math.PI * 0.42, Math.PI * 1.58);
+  ctx.strokeStyle = c.two;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 5]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Court boundary
+  ctx.strokeStyle = c.lines;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(6, 6, W - 12, H - 12);
+
+  // Backboard
+  ctx.fillStyle = c.board;
+  ctx.fillRect(W - 48, rimY - 28, 7, 56);
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(W - 48, rimY - 28, 7, 56);
+  ctx.strokeRect(W - 48, rimY - 13, 7, 26);
+
+  // Arm
+  ctx.strokeStyle = '#c93415';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W - 48, rimY);
+  ctx.lineTo(W - 62, rimY);
+  ctx.stroke();
+
+  // Rim (ellipse)
+  const rX = rimX - 24, rRx = 17, rRy = 6;
+  ctx.beginPath();
+  ctx.ellipse(rX, rimY, rRx, rRy, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = c.rim;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Net
+  const nTop = rimY + rRy, nBot = rimY + rRy + 20;
+  const nL = rX - rRx, nR = rX + rRx;
+  ctx.strokeStyle = c.net;
+  ctx.lineWidth = 1;
+  for (let nx = nL; nx <= nR; nx += 5.5) {
+    ctx.beginPath();
+    ctx.moveTo(nx, nTop);
+    ctx.lineTo((nx + rX) / 2 + (nx - rX) * 0.5, nBot);
+    ctx.stroke();
+  }
+  for (let i = 0; i <= 3; i++) {
+    const t = i / 3, y = nTop + t * (nBot - nTop);
+    ctx.beginPath();
+    ctx.moveTo(nL, y); ctx.lineTo(nR, y);
+    ctx.stroke();
+  }
+
+  // Zone labels on court
+  ctx.font = `bold 10px 'Barlow Condensed', sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = c.three;
+  ctx.fillText('3-PT ZONE', W * 0.15, H - 14);
+  ctx.fillStyle = c.two;
+  ctx.fillText('MID-RANGE', rimX - threeR * 0.52, H - 14);
+
+  // Ball
+  if (ballState.visible) drawBall(ballState.x, ballState.y);
+}
+
+function drawBall(x, y) {
+  const c = getColors();
+  const r = 13;
+  // Shadow
+  ctx.beginPath();
+  ctx.ellipse(x, y + 4, r * 0.75, r * 0.28, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fill();
+  // Ball
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = c.ball;
+  ctx.fill();
+  // Seams
+  ctx.strokeStyle = c.ballL;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, r, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x - r*0.33, y, r*0.68, -Math.PI*0.5, Math.PI*0.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + r*0.33, y, r*0.68,  Math.PI*0.5, Math.PI*1.5); ctx.stroke();
+  // Highlight
+  ctx.beginPath();
+  ctx.arc(x - r*0.3, y - r*0.3, r*0.22, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.fill();
+}
+
+// Resize canvas to fill pane
+function resizeCanvas() {
+  const pane = canvas.parentElement;
+  canvas.width  = pane.clientWidth;
+  canvas.height = pane.clientHeight;
+  drawCourt();
+}
+
+// ========================
+// BALL ANIMATION
+// ========================
+function animBall(zone, made, onDone) {
+  const W = canvas.width, H = canvas.height;
+  const rimX = W - 24 - 24, rimY = H / 2;
+  const threeR = Math.min(W * 0.55, 280);
+
+  // Start position
+  const startX = zone === 'three' ? W * 0.12 : W * 0.30;
+  const startY = H * 0.72;
+
+  // End position
+  let endX = rimX - 2, endY = rimY + 5;
+  if (!made) {
+    const t = Math.random();
+    if (t < 0.35)      { endX = rimX - 22; endY = rimY + 12; }
+    else if (t < 0.65) { endX = rimX + 18; endY = rimY - 4; }
+    else               { endX = rimX - 4;  endY = rimY - 28; }
+  }
+
+  const arcH = made ? H * 0.45 : H * 0.36;
+  const dur   = 750;
+  const start = performance.now();
+
+  ballState.visible = true;
+
+  function ease(t) { return t < 0.5 ? 2*t*t : 1 - (-2*t+2)**2/2; }
+
+  function frame(now) {
+    const raw = Math.min((now - start) / dur, 1);
+    const t = ease(raw);
+    const x = startX + (endX - startX) * t;
+    const y = startX + (endY - startY) * t - 4 * arcH * t * (1 - t) + (startY - startX) * t;
+    // Simpler: pure parabola
+    const bx = startX + (endX - startX) * t;
+    const by = startY + (endY - startY) * t - 4 * arcH * t * (1 - t);
+    ballState.x = bx; ballState.y = by;
+    drawCourt();
+    if (raw < 1) { requestAnimationFrame(frame); return; }
+
+    if (!made) {
+      // Bounce off rim
+      let bt = 0;
+      const bs = performance.now();
+      function bounce(n) {
+        bt = (n - bs) / 320;
+        ballState.x = endX + bt * 35;
+        ballState.y = endY + Math.abs(Math.sin(bt * Math.PI * 2.5)) * 18 * (1 - bt);
+        drawCourt();
+        if (bt < 1) requestAnimationFrame(bounce);
+        else { ballState.visible = false; drawCourt(); onDone(); }
+      }
+      requestAnimationFrame(bounce);
+    } else {
+      setTimeout(() => { ballState.visible = false; drawCourt(); onDone(); }, 180);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ========================
+// COUNTDOWN (3 sec)
+// ========================
+const CIRCUMFERENCE = 2 * Math.PI * 110; // ~691
+
+function runCountdown(onDone) {
+  const overlay = document.getElementById('cd-overlay');
+  const numEl   = document.getElementById('cd-num');
+  const ring    = document.getElementById('cd-ring');
+
+  overlay.classList.add('on');
+  let count = 3;
+
+  function update(n) {
+    // Animate number in
+    numEl.style.animation = 'none';
+    numEl.offsetHeight; // reflow
+    numEl.style.animation = 'cdPop 1s var(--ease) both';
+    numEl.textContent = n;
+    numEl.className = n <= 1 ? 'cd-num urgent' : 'cd-num';
+    ring.className   = n <= 1 ? 'cd-ring-fill urgent' : 'cd-ring-fill';
+    // Ring: full at n=3, empty at n=0
+    ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - n / 3);
+  }
+
+  update(count);
+
+  const iv = setInterval(() => {
+    count--;
+    if (count <= 0) {
+      clearInterval(iv);
+      ring.style.strokeDashoffset = CIRCUMFERENCE;
+      overlay.classList.remove('on');
+      onDone();
+    } else {
+      update(count);
+    }
+  }, 1000);
+}
+
+// ========================
+// RESULT DISPLAY
+// ========================
+function showResult(zone, made) {
+  const overlay = document.getElementById('result-overlay');
+  const emoji   = document.getElementById('result-emoji');
+  const big     = document.getElementById('result-big');
+  const sub     = document.getElementById('result-sub');
+  const m = MODEL[zone];
+
+  if (made) {
+    emoji.textContent = '🏀';
+    big.className = 'result-big make';
+    big.textContent = zone === 'three' ? 'BANG! THREE!' : 'GOOD! TWO!';
+    sub.textContent = `+${m.points} pts · P(make) was ${(m.alpha/(m.alpha+m.beta)*100).toFixed(1)}%`;
+  } else {
+    emoji.textContent = '😬';
+    big.className = 'result-big miss';
+    big.textContent = 'NO GOOD!';
+    sub.textContent = `Missed ${m.short} · P(make) was ${(m.alpha/(m.alpha+m.beta)*100).toFixed(1)}%`;
+  }
+  overlay.classList.add('on');
+}
+function hideResult() { document.getElementById('result-overlay').classList.remove('on'); }
+
+// ========================
+// LOG & STATS
+// ========================
+function updateStats() {
+  const { attempts, makes, three_att, three_make, two_att, two_make } = state;
+  document.getElementById('s-attempts').textContent = attempts;
+  document.getElementById('s-makes').textContent    = makes;
+  document.getElementById('s-pct').textContent = attempts ? `${(makes/attempts*100).toFixed(0)}% FG` : '—%';
+  document.getElementById('s-three').textContent = `${three_make}/${three_att}`;
+  document.getElementById('s-three-pct').textContent = three_att ? `${(three_make/three_att*100).toFixed(0)}%` : '—%';
+  document.getElementById('s-two').textContent = `${two_make}/${two_att}`;
+  document.getElementById('s-two-pct').textContent = two_att ? `${(two_make/two_att*100).toFixed(0)}%` : '—%';
+}
+
+function addLogItem(zone, made) {
+  const m = MODEL[zone];
+  state.history.unshift({ zone, made, n: state.attempts });
+
+  const list = document.getElementById('log-list');
+  const empty = list.querySelector('.log-empty');
+  if (empty) empty.remove();
+
+  const div = document.createElement('div');
+  div.className = 'log-item';
+  div.innerHTML = `
+    <span class="log-item-num">#${state.attempts}</span>
+    <span class="log-badge ${made ? 'make' : 'miss'}">${made ? 'Make' : 'Miss'}</span>
+    <span class="log-zone ${zone}">${m.short}</span>
+    <span class="log-pts ${made ? 'scored' : ''}">${made ? '+'+m.points+'pts' : '—'}</span>
+  `;
+  list.prepend(div);
+
+  // Keep max 50 rows
+  const rows = list.querySelectorAll('.log-item');
+  if (rows.length > 50) rows[rows.length - 1].remove();
+}
+
+// ========================
+// MAIN FLOW
+// ========================
+function takeShot() {
+  if (busy) return;
+  busy = true;
+  document.getElementById('shoot-btn').disabled = true;
+
+  const zone = selectedZone;
+
+  runCountdown(() => {
+    const { made } = shoot(zone);
+
+    // Update state
+    state.attempts++;
+    if (made) state.makes++;
+    if (zone === 'three') { state.three_att++; if (made) state.three_make++; }
+    else                  { state.two_att++;   if (made) state.two_make++;   }
+
+    updateStats();
+    addLogItem(zone, made);
+    animBall(zone, made, () => showResult(zone, made));
+  });
+}
+
+function nextShot() {
+  hideResult();
+  busy = false;
+  document.getElementById('shoot-btn').disabled = false;
+}
+
+function clearAll() {
+  state = { attempts:0, makes:0, three_att:0, three_make:0, two_att:0, two_make:0, history:[] };
+  updateStats();
+  const list = document.getElementById('log-list');
+  list.innerHTML = '<div class="log-empty">No shots yet.<br>Pick a zone and shoot!</div>';
+}
+
+// ========================
+// ZONE SELECT
+// ========================
+function selectZone(z) {
+  selectedZone = z;
+  document.getElementById('btn-three').className = 'zone-btn' + (z === 'three' ? ' active-three' : '');
+  document.getElementById('btn-two').className   = 'zone-btn' + (z === 'two'   ? ' active-two'   : '');
+}
+
+// ========================
+// THEME TOGGLE
+// ========================
+(function() {
+  const btn = document.querySelector('[data-theme-toggle]');
+  const root = document.documentElement;
+  let d = 'dark';
+  root.setAttribute('data-theme', d);
+
+  const sunSVG  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>`;
+  const moonSVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
+  btn.innerHTML = sunSVG;
+  btn.addEventListener('click', () => {
+    d = d === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', d);
+    btn.innerHTML = d === 'dark' ? sunSVG : moonSVG;
+    drawCourt();
+  });
+})();
+
+// ========================
+// EVENTS
+// ========================
+document.getElementById('btn-three').addEventListener('click', () => selectZone('three'));
+document.getElementById('btn-two').addEventListener('click',   () => selectZone('two'));
+document.getElementById('shoot-btn').addEventListener('click', takeShot);
+document.getElementById('result-next').addEventListener('click', nextShot);
+document.getElementById('clear-btn').addEventListener('click', clearAll);
+
+document.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    const resultOn = document.getElementById('result-overlay').classList.contains('on');
+    if (resultOn) nextShot();
+    else if (!busy) takeShot();
+  }
+  if (e.key === '3') selectZone('three');
+  if (e.key === '2') selectZone('two');
+});
+
+// ========================
+// INIT
+// ========================
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+</script>
+</body>
+</html>
